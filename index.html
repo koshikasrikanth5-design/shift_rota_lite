@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Shift Rota Lite</title>
+  <style>
+    /* ---------------- STYLES ---------------- */
+    body {
+      font-family: Arial, sans-serif;
+      background: #f5f5f5;
+      margin: 0;
+      padding: 0;
+    }
+    .container {
+      max-width: 700px;
+      margin: auto;
+      padding: 20px;
+    }
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 20px;
+    }
+    .nav-link {
+      color: #007bff;
+      text-decoration: none;
+      cursor: pointer;
+    }
+    .tabs {
+      display: flex;
+      gap: 10px;
+      margin-bottom: 20px;
+    }
+    .tab {
+      padding: 8px 15px;
+      border-radius: 5px;
+      cursor: pointer;
+      background: #ddd;
+    }
+    .tab.active {
+      background: #007bff;
+      color: white;
+    }
+    .card {
+      background: white;
+      padding: 18px;
+      margin-top: 10px;
+      border-radius: 8px;
+      box-shadow: 0px 2px 6px rgba(0,0,0,0.1);
+    }
+    .shift-card {
+      background: #ffffff;
+      padding: 15px;
+      margin-bottom: 12px;
+      border-radius: 8px;
+      border-left: 5px solid #007bff;
+    }
+    .shift-header {
+      display: flex;
+      justify-content: space-between;
+      margin-bottom: 8px;
+    }
+    .status.claimed { color: red; font-weight: bold; }
+    .status.available { color: green; font-weight: bold; }
+    .btn {
+      padding: 8px 12px;
+      border: none;
+      border-radius: 6px;
+      cursor: pointer;
+    }
+    .btn-primary { background: #007bff; color: white; }
+    .btn-warning { background: orange; color: white; }
+    .btn-danger { background: red; color: white; }
+    .btn-sm { margin-top: 10px; }
+    .form-group { margin-bottom: 10px; }
+    input { padding: 6px; width: 100%; box-sizing: border-box; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <h1>Shift Rota Lite</h1>
+      <div class="tabs">
+        <div id="managerTab" class="tab active">Manager</div>
+        <div id="teamTab" class="tab">Team</div>
+      </div>
+    </header>
+
+    <!-- Manager View -->
+    <div id="managerView">
+      <div class="card">
+        <h2>Create New Shift</h2>
+        <form id="shiftForm">
+          <div class="form-group">
+            <label>Date:</label>
+            <input type="date" id="date" required />
+          </div>
+          <div class="form-group">
+            <label>Start Time:</label>
+            <input type="time" id="startTime" required />
+          </div>
+          <div class="form-group">
+            <label>End Time:</label>
+            <input type="time" id="endTime" required />
+          </div>
+          <div class="form-group">
+            <label>Role/Position:</label>
+            <input type="text" id="role" required />
+          </div>
+          <button type="submit" class="btn btn-primary">Create Shift</button>
+        </form>
+      </div>
+      <div class="card">
+        <h2>All Shifts</h2>
+        <div id="managerShiftList" class="shift-list"></div>
+      </div>
+    </div>
+
+    <!-- Team View -->
+    <div id="teamView" style="display:none">
+      <div class="card">
+        <h2>Available Shifts</h2>
+        <div id="teamShiftList" class="shift-list"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Firebase + JS -->
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
+    import {
+      getFirestore,
+      collection,
+      addDoc,
+      onSnapshot,
+      updateDoc,
+      deleteDoc,
+      doc,
+      query,
+      orderBy,
+      Timestamp
+    } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
+
+    // Firebase Config
+    const firebaseConfig = {
+      apiKey: "AIzaSyCZPV52obaRmHsYwsUn0GAWMMyEsMvWY4k",
+      authDomain: "shift-rota-lite-2669d.firebaseapp.com",
+      projectId: "shift-rota-lite-2669d",
+      storageBucket: "shift-rota-lite-2669d.firebasestorage.app",
+      messagingSenderId: "961826702196",
+      appId: "1:961826702196:web:5265939a77799f2dfaa221",
+    };
+    const app = initializeApp(firebaseConfig);
+    const db = getFirestore(app);
+
+    // ---------------- TAB SWITCH ----------------
+    const managerTab = document.getElementById("managerTab");
+    const teamTab = document.getElementById("teamTab");
+    const managerView = document.getElementById("managerView");
+    const teamView = document.getElementById("teamView");
+
+    managerTab.onclick = () => { managerView.style.display="block"; teamView.style.display="none"; managerTab.classList.add("active"); teamTab.classList.remove("active"); };
+    teamTab.onclick = () => { managerView.style.display="none"; teamView.style.display="block"; teamTab.classList.add("active"); managerTab.classList.remove("active"); };
+
+    // ---------------- CREATE SHIFT ----------------
+    const shiftForm = document.getElementById("shiftForm");
+    shiftForm.addEventListener("submit", async (e)=>{
+      e.preventDefault();
+      const date = document.getElementById("date").value;
+      const startTime = document.getElementById("startTime").value;
+      const endTime = document.getElementById("endTime").value;
+      const role = document.getElementById("role").value;
+      await addDoc(collection(db,"shifts"),{
+        date, startTime, endTime, role, claimedBy:null, createdAt:Timestamp.now()
+      });
+      shiftForm.reset();
+      alert("Shift created!");
+    });
+
+    // ---------------- REAL-TIME LISTENER ----------------
+    const qShifts = query(collection(db,"shifts"), orderBy("date"), orderBy("startTime"));
+    onSnapshot(qShifts, snapshot => {
+      const managerList = document.getElementById("managerShiftList");
+      const teamList = document.getElementById("teamShiftList");
+      managerList.innerHTML=""; teamList.innerHTML="";
+      snapshot.forEach(docSnap=>{
+        const shift = docSnap.data();
+        const id = docSnap.id;
+        const card = document.createElement("div"); card.className="shift-card";
+        const status = shift.claimedBy ? `<span class="status claimed">Claimed by ${shift.claimedBy}</span>` : `<span class="status available">Available</span>`;
+        card.innerHTML = `<div class="shift-header"><strong>${shift.role}</strong>${status}</div><div class="shift-details">📅 ${shift.date} | ⏰ ${shift.startTime} - ${shift.endTime}</div>`;
+        // Manager controls
+        const delBtn = document.createElement("button"); delBtn.className="btn btn-danger btn-sm"; delBtn.textContent="Delete"; delBtn.onclick=()=>deleteShift(id);
+        if(managerList) { card.appendChild(delBtn); managerList.appendChild(card); }
+        // Team controls
+        const teamBtn = document.createElement("button");
+        if(shift.claimedBy){ teamBtn.textContent="Unclaim"; teamBtn.className="btn btn-warning btn-sm"; teamBtn.onclick=()=>unclaimShift(id); }
+        else{ teamBtn.textContent="Claim"; teamBtn.className="btn btn-primary btn-sm"; teamBtn.onclick=()=>claimShift(id); }
+        if(teamList) { card.appendChild(teamBtn); teamList.appendChild(card); }
+      });
+    });
+
+    // ---------------- CLAIM / UNCLAIM ----------------
+    async function claimShift(id){
+      const name = prompt("Enter your name to claim:"); if(!name) return;
+      await updateDoc(doc(db,"shifts",id), { claimedBy:name });
+    }
+    async function unclaimShift(id){ await updateDoc(doc(db,"shifts",id), { claimedBy:null }); }
+    async function deleteShift(id){ if(confirm("Delete this shift?")) await deleteDoc(doc(db,"shifts",id)); }
+  </script>
+</body>
+</html>
